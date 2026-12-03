@@ -1,90 +1,35 @@
-<!DOCTYPE html>
-<html lang="id">
-<head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Oprec Prodi TI — Sistem Informasi Rekrutmen Pengurus Himpunan &amp; Volunteer</title>
-  <link rel="preconnect" href="https://fonts.googleapis.com" />
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="styles.css" />
-  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-</head>
-<body>
-  <header class="navbar">
-    <div class="container navbar-inner">
-      <a href="#program" class="brand" aria-label="Beranda Oprec Prodi TI">
-        <span class="brand-badge">TI</span>
-        <span class="brand-text">Oprec Prodi TI</span>
-      </a>
-      <nav class="nav-actions" id="nav-links" aria-label="Navigasi utama"></nav>
-    </div>
-  </header>
-
-  <div id="mode-banner" class="mode-banner hidden" role="status">
-    <div class="container mode-banner-inner">
-      <span id="mode-banner-text">Mode Demo Lokal aktif (data simulasi tersimpan di browser).</span>
-      <div class="mode-banner-actions">
-        <button type="button" class="btn-link-light" id="btn-open-supabase-modal">Hubungkan Supabase</button>
-        <button type="button" class="btn-link-light" id="btn-dismiss-banner" aria-label="Tutup pemberitahuan">&times;</button>
-      </div>
-    </div>
-  </div>
-
-  <main class="container main-content">
-    <div id="flash-region" aria-live="polite"></div>
-    <div id="app"></div>
-  </main>
-
-  <footer class="footer">
-    <div class="container footer-inner">
-      <p>Sistem Informasi Rekrutmen Pengurus Himpunan dan Volunteer &middot; Prodi Teknologi Informasi UIN Walisongo Semarang</p>
-      <div class="footer-links">
-        <button type="button" class="footer-btn" id="btn-footer-supabase">Status Database: <span id="db-status-label">Demo Lokal</span></button>
-        <button type="button" class="footer-btn hidden" id="btn-reset-demo">Reset Data Simulasi</button>
-      </div>
-    </div>
-  </footer>
-
-  <!-- Modal Konfigurasi Supabase -->
-  <div id="supabase-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="supabase-modal-title">
-    <div class="modal-backdrop" data-close-modal="supabase-modal"></div>
-    <div class="modal-card">
-      <div class="modal-header">
-        <h2 id="supabase-modal-title">Konfigurasi Database Supabase</h2>
-        <button type="button" class="modal-close" data-close-modal="supabase-modal" aria-label="Tutup">&times;</button>
-      </div>
-      <p class="modal-desc">
-        Masukkan <strong>Project URL</strong> dan <strong>Anon Key</strong> dari dashboard Supabase Anda (pastikan skrip
-        <code>database/supabase_schema.sql</code> dan <code>database/supabase_seed.sql</code> sudah dijalankan).
-      </p>
-      <form id="supabase-config-form" class="form-stack">
-        <div class="form-group">
-          <label for="sb-url">Supabase Project URL</label>
-          <input type="url" id="sb-url" placeholder="https://xxxxxxxxxxxx.supabase.co" required />
-        </div>
-        <div class="form-group">
-          <label for="sb-key">Supabase Anon Key</label>
-          <input type="text" id="sb-key" placeholder="eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..." required />
-        </div>
-        <div id="sb-test-status" class="alert hidden"></div>
-        <div class="modal-actions">
-          <button type="submit" class="btn btn-primary" id="btn-save-supabase">Simpan &amp; Hubungkan</button>
-          <button type="button" class="btn btn-secondary" id="btn-clear-supabase">Gunakan Mode Demo Lokal</button>
-        </div>
+</div>
       </form>
     </div>
   </div>
 
-  <!-- Modal Pratinjau Dokumen -->
-  <div id="preview-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="preview-modal-title">
-    <div class="modal-backdrop" data-close-modal="preview-modal"></div>
-    <div class="modal-card modal-card-wide">
+  <!-- Modal Ubah Jadwal Program -->
+  <div id="schedule-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="schedule-modal-title">
+    <div class="modal-backdrop" data-close-modal="schedule-modal"></div>
+    <div class="modal-card">
       <div class="modal-header">
-        <h2 id="preview-modal-title">Pratinjau Dokumen</h2>
-        <button type="button" class="modal-close" data-close-modal="preview-modal" aria-label="Tutup">&times;</button>
+        <h2 id="schedule-modal-title">Ubah Jadwal Pendaftaran</h2>
+        <button type="button" class="modal-close" data-close-modal="schedule-modal" aria-label="Tutup">&times;</button>
       </div>
-      <div id="preview-modal-body" class="preview-body"></div>
+      <p class="modal-desc" id="schedule-program-name"></p>
+      <div id="schedule-modal-error"></div>
+      <form id="update-schedule-form" class="form-stack">
+        <input type="hidden" id="sched-prog-id" />
+        <div class="form-row-2">
+          <div class="form-group">
+            <label for="sched-buka">Tanggal buka</label>
+            <input type="date" id="sched-buka" required />
+          </div>
+          <div class="form-group">
+            <label for="sched-tutup">Tanggal tutup</label>
+            <input type="date" id="sched-tutup" required />
+          </div>
+        </div>
+        <div class="modal-actions">
+          <button type="submit" class="btn btn-primary" id="btn-save-schedule">Simpan jadwal</button>
+          <button type="button" class="btn btn-secondary" data-close-modal="schedule-modal">Batal</button>
+        </div>
+      </form>
     </div>
   </div>
 
