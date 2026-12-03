@@ -6,8 +6,8 @@
  * ============================================================================
  */
 const DEFAULT_SUPABASE_CONFIG = {
-  url: 'https://YOUR_PROJECT_ID.supabase.co',
-  anonKey: 'YOUR_SUPABASE_ANON_KEY',
+  url: 'https://ebbrbkrxrhavusqwnvvo.supabase.co',
+  anonKey: 'sb_publishable_7D96CdwsnPneMPgPm6JqsQ_vGhxXJMy',
   bucket: 'dokumen-pendaftaran',
 };
 
