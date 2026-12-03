@@ -1103,6 +1103,69 @@ tr:last-child td {
   border-radius: 8px;
 }
 
+/* Manajemen Program & Divisi (Admin) */
+.section-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-bottom: 14px;
+}
+
+.section-toolbar .card-section-title {
+  margin: 0;
+}
+
+.toolbar-actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.sub-panel {
+  background: #f8fafc;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 12px;
+}
+
+.inline-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 6px;
+}
+
+.div-rows-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.div-input-row {
+  display: grid;
+  grid-template-columns: 1.6fr 0.7fr auto;
+  gap: 8px;
+  align-items: center;
+}
+
+.btn-icon-remove {
+  background: #ffffff;
+  border: 1px solid var(--border-strong);
+  color: var(--red);
+  border-radius: 7px;
+  padding: 8px 10px;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.btn-icon-remove:hover {
+  background: var(--red-bg);
+}
+
 /* Responsive */
 @media (max-width: 768px) {
   .hero {
