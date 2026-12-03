@@ -1,10 +1,4 @@
-/**
- * ============================================================================
- * Konfigurasi Supabase
- * Isi url & anonKey dari Project Settings -> API di dashboard Supabase Anda,
- * atau atur langsung melalui tombol "Hubungkan Supabase" di antarmuka web.
- * ============================================================================
- */
+
 const DEFAULT_SUPABASE_CONFIG = {
   url: 'https://ebbrbkrxrhavusqwnvvo.supabase.co',
   anonKey: 'sb_publishable_7D96CdwsnPneMPgPm6JqsQ_vGhxXJMy',
@@ -719,6 +713,173 @@ const DataService = {
         tgl_seleksi,
       });
     }
+    saveDemoDb(state.db);
+  },
+
+  async createProgram({
+    nama_program,
+    jenis_rekrutmen,
+    deskripsi,
+    tgl_buka,
+    tgl_tutup,
+    id_penyelenggara,
+    newPenyelenggara,
+    divisiList,
+  }) {
+    const cleanName = nama_program.trim();
+    const cleanDesc = (deskripsi || '').trim().slice(0, 200);
+    if (!cleanName) throw new Error('Nama program wajib diisi.');
+    if (!['Volunteer', 'Pengurus Himpunan'].includes(jenis_rekrutmen)) {
+      throw new Error('Jenis rekrutmen tidak valid.');
+    }
+    if (!tgl_buka || !tgl_tutup || tgl_tutup < tgl_buka) {
+      throw new Error('Tanggal tutup tidak boleh lebih awal dari tanggal buka.');
+    }
+
+    const validDivs = (divisiList || [])
+      .map((d) => ({ nama_divisi: (d.nama_divisi || '').trim(), kuota: Number(d.kuota) }))
+      .filter((d) => d.nama_divisi && !Number.isNaN(d.kuota) && d.kuota >= 1);
+    if (!validDivs.length) {
+      throw new Error('Tambahkan minimal satu divisi dengan kuota minimal 1.');
+    }
+
+    let penyelenggaraId = Number(id_penyelenggara);
+    if (id_penyelenggara === '__new__') {
+      const penNama = (newPenyelenggara?.nama_penyelenggara || '').trim();
+      const penJenis = (newPenyelenggara?.jenis_penyelenggara || 'Panitia Kegiatan').trim();
+      const penKontak = (newPenyelenggara?.kontak || '').trim().slice(0, 15);
+      if (!penNama) throw new Error('Nama penyelenggara baru wajib diisi.');
+
+      if (state.usingSupabase) {
+        const { data: penData, error: penErr } = await state.supabaseClient
+          .from('penyelenggara')
+          .insert({
+            nama_penyelenggara: penNama,
+            jenis_penyelenggara: penJenis,
+            kontak: penKontak || null,
+          })
+          .select()
+          .single();
+        if (penErr) throw new Error(penErr.message);
+        penyelenggaraId = penData.id_penyelenggara;
+      } else {
+        penyelenggaraId = nextId(state.db.penyelenggara, 'id_penyelenggara');
+        state.db.penyelenggara.push({
+          id_penyelenggara: penyelenggaraId,
+          nama_penyelenggara: penNama,
+          jenis_penyelenggara: penJenis,
+          kontak: penKontak || null,
+        });
+      }
+    }
+
+    if (!state.db.penyelenggara.some((p) => p.id_penyelenggara === penyelenggaraId) && !state.usingSupabase) {
+      throw new Error('Penyelenggara tidak ditemukan.');
+    }
+
+    if (state.usingSupabase) {
+      const { data: progData, error: progErr } = await state.supabaseClient
+        .from('program_rekrutmen')
+        .insert({
+          nama_program: cleanName,
+          jenis_rekrutmen,
+          deskripsi: cleanDesc || null,
+          tgl_buka,
+          tgl_tutup,
+          id_penyelenggara: penyelenggaraId,
+        })
+        .select()
+        .single();
+      if (progErr) throw new Error(progErr.message);
+
+      const { error: divErr } = await state.supabaseClient.from('divisi').insert(
+        validDivs.map((d) => ({
+          nama_divisi: d.nama_divisi,
+          kuota: d.kuota,
+          id_program: progData.id_program,
+        }))
+      );
+      if (divErr) throw new Error(divErr.message);
+
+      await refreshAllData();
+      return progData;
+    }
+
+    const newProgId = nextId(state.db.program_rekrutmen, 'id_program');
+    const createdProg = {
+      id_program: newProgId,
+      nama_program: cleanName,
+      jenis_rekrutmen,
+      deskripsi: cleanDesc || null,
+      tgl_buka,
+      tgl_tutup,
+      id_penyelenggara: penyelenggaraId,
+    };
+    state.db.program_rekrutmen.push(createdProg);
+    validDivs.forEach((d) => {
+      state.db.divisi.push({
+        id_divisi: nextId(state.db.divisi, 'id_divisi'),
+        nama_divisi: d.nama_divisi,
+        kuota: d.kuota,
+        id_program: newProgId,
+      });
+    });
+    saveDemoDb(state.db);
+    return createdProg;
+  },
+
+  async createDivisi({ id_program, nama_divisi, kuota }) {
+    const cleanName = nama_divisi.trim();
+    const numKuota = Number(kuota);
+    const progId = Number(id_program);
+    if (!cleanName) throw new Error('Nama divisi wajib diisi.');
+    if (Number.isNaN(numKuota) || numKuota < 1) throw new Error('Kuota minimal 1.');
+    if (!state.db.program_rekrutmen.some((p) => p.id_program === progId)) {
+      throw new Error('Program rekrutmen tidak ditemukan.');
+    }
+
+    if (state.usingSupabase) {
+      const { data, error } = await state.supabaseClient
+        .from('divisi')
+        .insert({ id_program: progId, nama_divisi: cleanName, kuota: numKuota })
+        .select()
+        .single();
+      if (error) throw new Error(error.message);
+      await refreshAllData();
+      return data;
+    }
+
+    const created = {
+      id_divisi: nextId(state.db.divisi, 'id_divisi'),
+      id_program: progId,
+      nama_divisi: cleanName,
+      kuota: numKuota,
+    };
+    state.db.divisi.push(created);
+    saveDemoDb(state.db);
+    return created;
+  },
+
+  async updateProgramSchedule({ id_program, tgl_buka, tgl_tutup }) {
+    const progId = Number(id_program);
+    if (!tgl_buka || !tgl_tutup || tgl_tutup < tgl_buka) {
+      throw new Error('Tanggal tutup tidak boleh lebih awal dari tanggal buka.');
+    }
+
+    if (state.usingSupabase) {
+      const { error } = await state.supabaseClient
+        .from('program_rekrutmen')
+        .update({ tgl_buka, tgl_tutup })
+        .eq('id_program', progId);
+      if (error) throw new Error(error.message);
+      await refreshAllData();
+      return;
+    }
+
+    const prog = state.db.program_rekrutmen.find((p) => p.id_program === progId);
+    if (!prog) throw new Error('Program tidak ditemukan.');
+    prog.tgl_buka = tgl_buka;
+    prog.tgl_tutup = tgl_tutup;
     saveDemoDb(state.db);
   },
 
@@ -1553,10 +1714,68 @@ function renderAdminDashboardPage() {
   const filteredRegs =
     filterVal === 'all' ? allRegs : allRegs.filter((r) => r.id_divisi === Number(filterVal));
 
+  const isAdmin = state.user.role === 'admin';
+  const roleSubtitle = isAdmin
+    ? 'Mode Admin Panitia · Kelola program rekrutmen/volunteer, kuota divisi, dan penilaian seleksi.'
+    : 'Mode Penguji · Fokus menilai pendaftar, memeriksa berkas, dan memantau rekap seleksi.';
+
+  const adminManageSection = isAdmin
+    ? `
+      <section class="card">
+        <div class="section-toolbar">
+          <div>
+            <h2 class="card-section-title">Kelola Program Rekrutmen &amp; Volunteer</h2>
+            <p class="page-subtitle">Tambah periode pengurus tahun depan atau acara volunteer baru agar mahasiswa yang sudah punya akun bisa langsung mendaftar lagi.</p>
+          </div>
+          <div class="toolbar-actions">
+            <button type="button" class="btn btn-primary btn-sm" id="btn-open-program-modal">+ Tambah Program / Volunteer</button>
+            <button type="button" class="btn btn-secondary btn-sm" id="btn-open-divisi-modal">+ Tambah Divisi</button>
+          </div>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Program</th>
+                <th>Jenis</th>
+                <th>Periode</th>
+                <th>Status</th>
+                <th>Aksi</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${state.db.program_rekrutmen
+                .slice()
+                .sort((a, b) => b.id_program - a.id_program)
+                .map((prog) => {
+                  const open = isProgramOpen(prog);
+                  return `
+                    <tr>
+                      <td>${escapeHtml(prog.nama_program)}</td>
+                      <td>${escapeHtml(prog.jenis_rekrutmen)}</td>
+                      <td>${formatDateID(prog.tgl_buka)} &ndash; ${formatDateID(prog.tgl_tutup)}</td>
+                      <td><span class="badge ${open ? 'badge-open' : 'badge-closed'}">${open ? 'Dibuka' : 'Ditutup'}</span></td>
+                      <td>
+                        <div class="toolbar-actions">
+                          <button type="button" class="btn btn-secondary btn-sm btn-edit-schedule" data-prog-id="${prog.id_program}">Ubah jadwal</button>
+                          <button type="button" class="btn btn-secondary btn-sm btn-add-div-prog" data-prog-id="${prog.id_program}">+ Divisi</button>
+                        </div>
+                      </td>
+                    </tr>
+                  `;
+                })
+                .join('')}
+            </tbody>
+          </table>
+        </div>
+      </section>
+    `
+    : '';
+
   app.innerHTML = `
     <div class="page-header">
       <h1 class="page-title">Dashboard panitia</h1>
-      <p class="page-subtitle">Rekap pendaftar, kuota, dan seleksi dalam satu tampilan.</p>
+      <p class="page-subtitle">${roleSubtitle}</p>
     </div>
 
     <div class="stat-grid">
@@ -1577,6 +1796,8 @@ function renderAdminDashboardPage() {
         <div class="stat-label">Rata-rata nilai seleksi</div>
       </div>
     </div>
+
+    ${adminManageSection}
 
     <section class="card">
       <h2 class="card-section-title">Rekap per Program</h2>
@@ -1703,6 +1924,17 @@ function renderAdminDashboardPage() {
     state.selectedDivisionFilter = e.target.value;
     renderAdminDashboardPage();
   });
+
+  if (isAdmin) {
+    document.getElementById('btn-open-program-modal').addEventListener('click', openProgramModal);
+    document.getElementById('btn-open-divisi-modal').addEventListener('click', () => openDivisiModal());
+    app.querySelectorAll('.btn-edit-schedule').forEach((btn) => {
+      btn.addEventListener('click', () => openScheduleModal(Number(btn.dataset.progId)));
+    });
+    app.querySelectorAll('.btn-add-div-prog').forEach((btn) => {
+      btn.addEventListener('click', () => openDivisiModal(Number(btn.dataset.progId)));
+    });
+  }
 }
 
 function renderGradingPage(idPendaftaran) {
@@ -1884,6 +2116,69 @@ function closeModal(id) {
   document.getElementById(id).classList.add('hidden');
 }
 
+function addDivisionInputRow(nama = '', kuota = 3) {
+  const container = document.getElementById('prog-divisi-rows');
+  const row = document.createElement('div');
+  row.className = 'div-input-row';
+  row.innerHTML = `
+    <input type="text" class="div-row-name" maxlength="60" placeholder="Nama divisi (mis. Acara / Publikasi)" value="${escapeHtml(nama)}" required />
+    <input type="number" class="div-row-quota" min="1" max="200" placeholder="Kuota" value="${escapeHtml(kuota)}" required />
+    <button type="button" class="btn-icon-remove" title="Hapus baris">&times;</button>
+  `;
+  row.querySelector('.btn-icon-remove').addEventListener('click', () => {
+    if (container.children.length > 1) row.remove();
+  });
+  container.appendChild(row);
+}
+
+function openProgramModal() {
+  document.getElementById('program-modal-error').innerHTML = '';
+  document.getElementById('create-program-form').reset();
+  document.getElementById('prog-buka').value = todayISO();
+  document.getElementById('prog-tutup').value = offsetDateISO(14);
+
+  const penSelect = document.getElementById('prog-penyelenggara');
+  penSelect.innerHTML = [
+    ...state.db.penyelenggara.map(
+      (p) => `<option value="${p.id_penyelenggara}">${escapeHtml(p.nama_penyelenggara)} (${escapeHtml(p.jenis_penyelenggara)})</option>`
+    ),
+    '<option value="__new__">+ Tambah penyelenggara baru</option>',
+  ].join('');
+  document.getElementById('new-penyelenggara-fields').classList.add('hidden');
+
+  const rowsEl = document.getElementById('prog-divisi-rows');
+  rowsEl.innerHTML = '';
+  addDivisionInputRow('Acara', 3);
+
+  document.getElementById('program-modal').classList.remove('hidden');
+}
+
+function openDivisiModal(preselectedProgId) {
+  document.getElementById('divisi-modal-error').innerHTML = '';
+  document.getElementById('create-divisi-form').reset();
+  const progSelect = document.getElementById('div-program-id');
+  progSelect.innerHTML = state.db.program_rekrutmen
+    .slice()
+    .sort((a, b) => b.id_program - a.id_program)
+    .map(
+      (p) => `<option value="${p.id_program}" ${p.id_program === preselectedProgId ? 'selected' : ''}>${escapeHtml(p.nama_program)}</option>`
+    )
+    .join('');
+  document.getElementById('div-kuota').value = 3;
+  document.getElementById('divisi-modal').classList.remove('hidden');
+}
+
+function openScheduleModal(idProgram) {
+  const prog = state.db.program_rekrutmen.find((p) => p.id_program === idProgram);
+  if (!prog) return;
+  document.getElementById('schedule-modal-error').innerHTML = '';
+  document.getElementById('sched-prog-id').value = prog.id_program;
+  document.getElementById('schedule-program-name').textContent = prog.nama_program;
+  document.getElementById('sched-buka').value = String(prog.tgl_buka).slice(0, 10);
+  document.getElementById('sched-tutup').value = String(prog.tgl_tutup).slice(0, 10);
+  document.getElementById('schedule-modal').classList.remove('hidden');
+}
+
 // ============================================================================
 // Router SPA
 // ============================================================================
@@ -2007,6 +2302,110 @@ document.addEventListener('DOMContentLoaded', async () => {
     closeModal('supabase-modal');
     setFlash('info', 'Beralih ke Mode Demo Lokal.');
     navigate('#program');
+  });
+
+  document.getElementById('prog-penyelenggara').addEventListener('change', (e) => {
+    const newBox = document.getElementById('new-penyelenggara-fields');
+    if (e.target.value === '__new__') {
+      newBox.classList.remove('hidden');
+    } else {
+      newBox.classList.add('hidden');
+    }
+  });
+
+  document.getElementById('btn-add-div-row').addEventListener('click', () => {
+    addDivisionInputRow('', 2);
+  });
+
+  document.getElementById('create-program-form').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const errEl = document.getElementById('program-modal-error');
+    const saveBtn = document.getElementById('btn-save-program');
+    errEl.innerHTML = '';
+    saveBtn.disabled = true;
+    saveBtn.textContent = 'Menyimpan...';
+
+    try {
+      const divRows = Array.from(document.querySelectorAll('#prog-divisi-rows .div-input-row')).map((row) => ({
+        nama_divisi: row.querySelector('.div-row-name').value,
+        kuota: row.querySelector('.div-row-quota').value,
+      }));
+      await DataService.createProgram({
+        nama_program: document.getElementById('prog-nama').value,
+        jenis_rekrutmen: document.getElementById('prog-jenis').value,
+        deskripsi: document.getElementById('prog-deskripsi').value,
+        tgl_buka: document.getElementById('prog-buka').value,
+        tgl_tutup: document.getElementById('prog-tutup').value,
+        id_penyelenggara: document.getElementById('prog-penyelenggara').value,
+        newPenyelenggara: {
+          nama_penyelenggara: document.getElementById('pen-nama').value,
+          jenis_penyelenggara: document.getElementById('pen-jenis').value,
+          kontak: document.getElementById('pen-kontak').value,
+        },
+        divisiList: divRows,
+      });
+      closeModal('program-modal');
+      setFlash('success', 'Program rekrutmen baru dan divisinya berhasil ditambahkan.');
+      renderAdminDashboardPage();
+      renderFlash();
+    } catch (err) {
+      errEl.innerHTML = `<div class="alert alert-error"><span>${escapeHtml(err.message)}</span></div>`;
+    } finally {
+      saveBtn.disabled = false;
+      saveBtn.textContent = 'Simpan program';
+    }
+  });
+
+  document.getElementById('create-divisi-form').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const errEl = document.getElementById('divisi-modal-error');
+    const saveBtn = document.getElementById('btn-save-divisi');
+    errEl.innerHTML = '';
+    saveBtn.disabled = true;
+    saveBtn.textContent = 'Menyimpan...';
+
+    try {
+      await DataService.createDivisi({
+        id_program: document.getElementById('div-program-id').value,
+        nama_divisi: document.getElementById('div-nama').value,
+        kuota: document.getElementById('div-kuota').value,
+      });
+      closeModal('divisi-modal');
+      setFlash('success', 'Divisi baru berhasil ditambahkan.');
+      renderAdminDashboardPage();
+      renderFlash();
+    } catch (err) {
+      errEl.innerHTML = `<div class="alert alert-error"><span>${escapeHtml(err.message)}</span></div>`;
+    } finally {
+      saveBtn.disabled = false;
+      saveBtn.textContent = 'Simpan divisi';
+    }
+  });
+
+  document.getElementById('update-schedule-form').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const errEl = document.getElementById('schedule-modal-error');
+    const saveBtn = document.getElementById('btn-save-schedule');
+    errEl.innerHTML = '';
+    saveBtn.disabled = true;
+    saveBtn.textContent = 'Menyimpan...';
+
+    try {
+      await DataService.updateProgramSchedule({
+        id_program: document.getElementById('sched-prog-id').value,
+        tgl_buka: document.getElementById('sched-buka').value,
+        tgl_tutup: document.getElementById('sched-tutup').value,
+      });
+      closeModal('schedule-modal');
+      setFlash('success', 'Jadwal pendaftaran program berhasil diperbarui.');
+      renderAdminDashboardPage();
+      renderFlash();
+    } catch (err) {
+      errEl.innerHTML = `<div class="alert alert-error"><span>${escapeHtml(err.message)}</span></div>`;
+    } finally {
+      saveBtn.disabled = false;
+      saveBtn.textContent = 'Simpan jadwal';
+    }
   });
 
   await initDatabaseClient();
